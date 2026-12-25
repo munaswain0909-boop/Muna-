@@ -1,0 +1,229 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 32 &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+             data.themePreset in ['OLED_BLACK', 'TV_DARK', 'PURE_WHITE', 'SEPIA'] &&
+             data.virtualBalance is number && data.virtualBalance >= 0 && data.virtualBalance <= 100000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChartDrawing(data) {
+      return data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 40 &&
+             data.toolType is string && data.toolType.size() >= 1 && data.toolType.size() <= 60 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.label is string && data.label.size() <= 80 &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 12 &&
+             data.p1Time is number && data.p1Price is number &&
+             data.p2Time is number && data.p2Price is number &&
+             data.showMidline is bool &&
+             data.locked is bool &&
+             data.visible is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPaperTrade(data) {
+      return data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 40 &&
+             data.side in ['LONG', 'SHORT'] &&
+             data.status in ['OPEN', 'CLOSED'] &&
+             data.entryPrice is number && data.entryPrice > 0 &&
+             (!('exitPrice' in data) || data.exitPrice is number) &&
+             (!('stopLoss' in data) || data.stopLoss is number) &&
+             (!('takeProfit' in data) || data.takeProfit is number) &&
+             data.quantity is number && data.quantity > 0 &&
+             data.leverage is number && data.leverage >= 1 && data.leverage <= 200 &&
+             data.realizedPnl is number &&
+             data.dayKey is string && data.dayKey.size() == 10 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPriceAlert(data) {
+      return data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 40 &&
+             data.condition in ['ABOVE', 'BELOW', 'LIQ_WALL'] &&
+             data.targetPrice is number && data.targetPrice > 0 &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 160)) &&
+             data.active is bool &&
+             data.triggered is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWatchlistItem(data) {
+      return data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 40 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.category in ['CRYPTO', 'FOREX', 'COMMODITY', 'INDEX', 'FORMULA'] &&
+             (!('formula' in data) || (data.formula is string && data.formula.size() <= 120)) &&
+             data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTradeIdea(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 2 && data.authorHandle.size() <= 32 &&
+             data.visibility == 'public' &&
+             data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 40 &&
+             data.timeframe is string && data.timeframe.size() >= 1 && data.timeframe.size() <= 16 &&
+             data.bias in ['BULLISH', 'BEARISH', 'NEUTRAL'] &&
+             data.entryPrice is number && data.entryPrice > 0 &&
+             data.targetPrice is number && data.targetPrice > 0 &&
+             data.stopLoss is number && data.stopLoss > 0 &&
+             data.thesis is string && data.thesis.size() >= 5 && data.thesis.size() <= 600 &&
+             data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User Profile (Owner Isolated) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'handle', 'themePreset', 'virtualBalance', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'bio', 'themePreset', 'virtualBalance', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow update: if isValidUserProfile(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'bio', 'themePreset', 'virtualBalance', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Chart Drawings ---
+      match /drawings/{drawingId} {
+        allow get: if isOwner(userId) && isValidId(drawingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(drawingId) &&
+                         incoming().keys().hasAll(['symbol', 'toolType', 'category', 'label', 'colorHex', 'p1Time', 'p1Price', 'p2Time', 'p2Price', 'showMidline', 'locked', 'visible', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['symbol', 'toolType', 'category', 'label', 'colorHex', 'p1Time', 'p1Price', 'p2Time', 'p2Price', 'showMidline', 'locked', 'visible', 'createdAt', 'updatedAt']) &&
+                         isValidChartDrawing(incoming());
+        allow update: if isValidChartDrawing(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(drawingId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['label', 'colorHex', 'p1Time', 'p1Price', 'p2Time', 'p2Price', 'showMidline', 'locked', 'visible', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(drawingId);
+      }
+
+      // --- Paper Trades & Journal ---
+      match /trades/{tradeId} {
+        allow get: if isOwner(userId) && isValidId(tradeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(tradeId) &&
+                         incoming().keys().hasAll(['symbol', 'side', 'status', 'entryPrice', 'quantity', 'leverage', 'realizedPnl', 'dayKey', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['symbol', 'side', 'status', 'entryPrice', 'exitPrice', 'stopLoss', 'takeProfit', 'quantity', 'leverage', 'realizedPnl', 'dayKey', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidPaperTrade(incoming());
+        allow update: if isValidPaperTrade(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(tradeId) &&
+                         existing().status != 'CLOSED' &&
+                         incoming().symbol == existing().symbol &&
+                         incoming().side == existing().side &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'exitPrice', 'stopLoss', 'takeProfit', 'realizedPnl', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(tradeId);
+      }
+
+      // --- Price & Institutional Alerts ---
+      match /alerts/{alertId} {
+        allow get: if isOwner(userId) && isValidId(alertId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(alertId) &&
+                         incoming().keys().hasAll(['symbol', 'condition', 'targetPrice', 'active', 'triggered', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['symbol', 'condition', 'targetPrice', 'note', 'active', 'triggered', 'createdAt', 'updatedAt']) &&
+                         isValidPriceAlert(incoming());
+        allow update: if isValidPriceAlert(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(alertId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['condition', 'targetPrice', 'note', 'active', 'triggered', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(alertId);
+      }
+
+      // --- Custom Watchlist & Formulas ---
+      match /watchlist/{watchId} {
+        allow get: if isOwner(userId) && isValidId(watchId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(watchId) &&
+                         incoming().keys().hasAll(['symbol', 'displayName', 'category', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['symbol', 'displayName', 'category', 'formula', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         isValidWatchlistItem(incoming());
+        allow update: if isValidWatchlistItem(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(watchId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'formula', 'sortOrder', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(watchId);
+      }
+    }
+
+    // --- Public Community Trade Ideas ---
+    match /ideas/{ideaId} {
+      allow get: if isSignedIn() && isValidId(ideaId) && existing().visibility == 'public';
+      allow list: if isSignedIn() && existing().visibility == 'public';
+      allow create: if isSignedIn() &&
+                       isValidId(ideaId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().visibility == 'public' &&
+                       incoming().likesCount == 0 &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'visibility', 'symbol', 'timeframe', 'bias', 'entryPrice', 'targetPrice', 'stopLoss', 'thesis', 'likesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'visibility', 'symbol', 'timeframe', 'bias', 'entryPrice', 'targetPrice', 'stopLoss', 'thesis', 'likesCount', 'createdAt', 'updatedAt']) &&
+                       isValidTradeIdea(incoming());
+      allow update: if isValidTradeIdea(incoming()) &&
+                       isSignedIn() &&
+                       isValidId(ideaId) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['thesis', 'targetPrice', 'stopLoss', 'bias', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+                          incoming().likesCount == existing().likesCount + 1)
+                       );
+      allow delete: if isSignedIn() && isValidId(ideaId) && existing().authorId == request.auth.uid;
+    }
+  }
+}

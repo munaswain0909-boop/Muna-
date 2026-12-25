@@ -1,0 +1,143 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Trader profile, paper balance, and preferences synced to the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Trader display name." },
+        "handle": { "type": "string", "description": "Unique lowercase handle for /u/[handle]." },
+        "bio": { "type": "string", "description": "Short trader bio." },
+        "themePreset": { "type": "string", "enum": ["OLED_BLACK", "TV_DARK", "PURE_WHITE", "SEPIA"] },
+        "virtualBalance": { "type": "number", "description": "Available paper trading USDT balance." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Submit FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Submit FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "handle", "themePreset", "virtualBalance", "createdAt", "updatedAt"]
+    },
+    "ChartDrawing": {
+      "title": "ChartDrawing",
+      "description": "Interactive drawing annotation saved on a specific market symbol.",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "toolType": { "type": "string" },
+        "category": { "type": "string" },
+        "label": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "p1Time": { "type": "number" },
+        "p1Price": { "type": "number" },
+        "p2Time": { "type": "number" },
+        "p2Price": { "type": "number" },
+        "showMidline": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "visible": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "toolType", "category", "label", "colorHex", "p1Time", "p1Price", "p2Time", "p2Price", "showMidline", "locked", "visible", "createdAt", "updatedAt"]
+    },
+    "PaperTrade": {
+      "title": "PaperTrade",
+      "description": "Paper trading position or closed trade recorded in the P&L journal.",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "side": { "type": "string", "enum": ["LONG", "SHORT"] },
+        "status": { "type": "string", "enum": ["OPEN", "CLOSED"] },
+        "entryPrice": { "type": "number" },
+        "exitPrice": { "type": "number" },
+        "stopLoss": { "type": "number" },
+        "takeProfit": { "type": "number" },
+        "quantity": { "type": "number" },
+        "leverage": { "type": "number" },
+        "realizedPnl": { "type": "number" },
+        "dayKey": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "side", "status", "entryPrice", "quantity", "leverage", "realizedPnl", "dayKey", "createdAt", "updatedAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "Price or institutional liquidity wall alert.",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "condition": { "type": "string", "enum": ["ABOVE", "BELOW", "LIQ_WALL"] },
+        "targetPrice": { "type": "number" },
+        "note": { "type": "string" },
+        "active": { "type": "boolean" },
+        "triggered": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "condition", "targetPrice", "active", "triggered", "createdAt", "updatedAt"]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "User-pinned trading pair or custom math formula chart.",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "displayName": { "type": "string" },
+        "category": { "type": "string", "enum": ["CRYPTO", "FOREX", "COMMODITY", "INDEX", "FORMULA"] },
+        "formula": { "type": "string" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "displayName", "category", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "TradeIdea": {
+      "title": "TradeIdea",
+      "description": "Public community trade setup published by a trader.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "symbol": { "type": "string" },
+        "timeframe": { "type": "string" },
+        "bias": { "type": "string", "enum": ["BULLISH", "BEARISH", "NEUTRAL"] },
+        "entryPrice": { "type": "number" },
+        "targetPrice": { "type": "number" },
+        "stopLoss": { "type": "number" },
+        "thesis": { "type": "string" },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorHandle", "visibility", "symbol", "timeframe", "bias", "entryPrice", "targetPrice", "stopLoss", "thesis", "likesCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and paper trading account."
+    },
+    "/users/{userId}/drawings/{drawingId}": {
+      "schema": { "$ref": "#/entities/ChartDrawing" },
+      "description": "Saved per-user chart drawing objects."
+    },
+    "/users/{userId}/trades/{tradeId}": {
+      "schema": { "$ref": "#/entities/PaperTrade" },
+      "description": "Saved per-user paper positions and journal records."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "Saved per-user price and liquidity alerts."
+    },
+    "/users/{userId}/watchlist/{watchId}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "Saved per-user watchlist symbols and custom spread formulas."
+    },
+    "/ideas/{ideaId}": {
+      "schema": { "$ref": "#/entities/TradeIdea" },
+      "description": "Public community trade setups."
+    }
+  }
+}

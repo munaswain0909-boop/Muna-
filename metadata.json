@@ -1,0 +1,6 @@
+{
+  "name": "ApexChart",
+  "description": "Institutional-grade real-time financial charting terminal with orderflow heatmaps, footprints, ICT/SMC tools, 150+ drawing tools, paper trading, and an AI Chart Co-Pilot.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
